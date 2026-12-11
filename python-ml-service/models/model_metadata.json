@@ -1,0 +1,26 @@
+{
+  "modelVersion": "iforest-v1-20261210111001",
+  "trainedAt": "2026-12-10T11:10:01.005243+00:00",
+  "datasetOrigin": "SYNTHETIC_DEMONSTRATION_DATA",
+  "sampleCount": 660,
+  "featureNames": [
+    "request_frequency",
+    "method_code",
+    "endpoint_frequency",
+    "response_status",
+    "failed_request_count",
+    "request_size_bytes",
+    "timing_interval_ms"
+  ],
+  "contamination": 0.09,
+  "nEstimators": 150,
+  "syntheticEvaluation": {
+    "truePositives": 60,
+    "falsePositives": 0,
+    "falseNegatives": 0,
+    "trueNegatives": 600,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1Score": 1.0
+  }
+}

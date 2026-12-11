@@ -1,0 +1,6 @@
+{
+  "name": "AegisAPI — AI-Powered API Security & Threat Detection Platform",
+  "description": "VTU B.E. Computer Science Mini-Project: Enterprise SOC platform for API security enforcement, BOLA & injection detection, rate limiting, and Scikit-learn Isolation Forest anomaly detection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

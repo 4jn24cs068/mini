@@ -1,0 +1,268 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated platform user profile and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "user"] },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "lastLoginAt", "createdAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Explicit administrative privilege record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "ApiRequestRecord": {
+      "title": "ApiRequestRecord",
+      "description": "Processed API request telemetry with risk score and enforcement decision.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "endpoint": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "method": { "type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+        "statusCode": { "type": "number" },
+        "responseTimeMs": { "type": "number" },
+        "requestSizeBytes": { "type": "number" },
+        "riskScore": { "type": "number" },
+        "riskLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+        "decision": { "type": "string", "enum": ["SUCCESS", "BLOCKED", "SUSPICIOUS", "FAILED"] },
+        "detectionMethod": { "type": "string", "enum": ["RULE_BASED", "ML_ISOLATION_FOREST", "HYBRID", "NONE"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "isDemo": { "type": "boolean" },
+        "groundTruthLabel": { "type": "string", "enum": ["NORMAL", "THREAT", "UNLABELLED"] },
+        "sourceIp": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requestId",
+        "ownerId",
+        "endpoint",
+        "method",
+        "statusCode",
+        "responseTimeMs",
+        "requestSizeBytes",
+        "riskScore",
+        "riskLevel",
+        "decision",
+        "detectionMethod",
+        "reason",
+        "isDemo",
+        "groundTruthLabel",
+        "sourceIp",
+        "createdAt"
+      ]
+    },
+    "ThreatAlert": {
+      "title": "ThreatAlert",
+      "description": "Detected API security threat or anomaly alert requiring triage.",
+      "type": "object",
+      "properties": {
+        "alertId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": {
+          "type": "string",
+          "enum": ["UNAUTHORIZED_ACCESS", "BOLA_VIOLATION", "INJECTION_INDICATOR", "BRUTE_FORCE", "RATE_LIMIT_EXCEEDED", "ML_ANOMALY"]
+        },
+        "endpoint": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "method": { "type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+        "riskScore": { "type": "number" },
+        "riskLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+        "detectionMethod": { "type": "string", "enum": ["RULE_BASED", "ML_ISOLATION_FOREST", "HYBRID"] },
+        "status": { "type": "string", "enum": ["OPEN", "REVIEWED", "RESOLVED"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "isDemo": { "type": "boolean" },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "alertId",
+        "requestId",
+        "ownerId",
+        "category",
+        "endpoint",
+        "method",
+        "riskScore",
+        "riskLevel",
+        "detectionMethod",
+        "status",
+        "reason",
+        "isDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SecurityLog": {
+      "title": "SecurityLog",
+      "description": "Immutable security audit log entry.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "endpoint": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "eventCategory": {
+          "type": "string",
+          "enum": ["AUTH", "AUTHORIZATION", "BOLA", "INJECTION", "BRUTE_FORCE", "RATE_LIMIT", "ML_ANOMALY", "NORMAL"]
+        },
+        "detectionReason": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "riskScore": { "type": "number" },
+        "actionTaken": { "type": "string", "enum": ["ALLOWED", "FLAGGED", "BLOCKED", "RATE_LIMITED"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "logId",
+        "requestId",
+        "ownerId",
+        "endpoint",
+        "eventCategory",
+        "detectionReason",
+        "riskScore",
+        "actionTaken",
+        "isDemo",
+        "createdAt"
+      ]
+    },
+    "DemoItem": {
+      "title": "DemoItem",
+      "description": "Isolated ownership-bound resource used for BOLA validation demonstrations.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "classification": { "type": "string", "enum": ["INTERNAL", "CONFIDENTIAL", "RESTRICTED"] },
+        "accountBalance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "ownerId", "title", "department", "classification", "accountBalance", "createdAt"]
+    },
+    "MlPrediction": {
+      "title": "MlPrediction",
+      "description": "Feature vector and Isolation Forest prediction result.",
+      "type": "object",
+      "properties": {
+        "predictionId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "endpoint": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "method": { "type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+        "requestFrequency": { "type": "number" },
+        "endpointFrequency": { "type": "number" },
+        "responseStatus": { "type": "number" },
+        "failedCount": { "type": "number" },
+        "requestSize": { "type": "number" },
+        "timingIntervalMs": { "type": "number" },
+        "isAnomaly": { "type": "boolean" },
+        "anomalyScore": { "type": "number" },
+        "modelSource": { "type": "string", "enum": ["PYTHON_ISOLATION_FOREST", "OFFLINE_NO_ML_PREDICTION"] },
+        "modelVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "predictionId",
+        "requestId",
+        "ownerId",
+        "endpoint",
+        "method",
+        "requestFrequency",
+        "endpointFrequency",
+        "responseStatus",
+        "failedCount",
+        "requestSize",
+        "timingIntervalMs",
+        "isAnomaly",
+        "anomalyScore",
+        "modelSource",
+        "modelVersion",
+        "isDemo",
+        "createdAt"
+      ]
+    },
+    "ApplicationSettings": {
+      "title": "ApplicationSettings",
+      "description": "Global platform security thresholds and ML service endpoint configuration.",
+      "type": "object",
+      "properties": {
+        "settingId": { "type": "string", "enum": ["global"] },
+        "rateLimitMaxRequests": { "type": "number" },
+        "rateLimitWindowSeconds": { "type": "number" },
+        "bruteForceMaxAttempts": { "type": "number" },
+        "bruteForceLockoutSeconds": { "type": "number" },
+        "anomalyContamination": { "type": "number" },
+        "mlServiceUrl": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "strictBolaEnforcement": { "type": "boolean" },
+        "injectionBlockingEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "settingId",
+        "rateLimitMaxRequests",
+        "rateLimitWindowSeconds",
+        "bruteForceMaxAttempts",
+        "bruteForceLockoutSeconds",
+        "anomalyContamination",
+        "mlServiceUrl",
+        "strictBolaEnforcement",
+        "injectionBlockingEnabled",
+        "updatedBy",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and RBAC role mappings."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Administrative privilege lookup collection."
+    },
+    "/api_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ApiRequestRecord" },
+      "description": "Recorded API request logs and risk classifications."
+    },
+    "/threat_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/ThreatAlert" },
+      "description": "Detected security alerts and incident workflow states."
+    },
+    "/security_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SecurityLog" },
+      "description": "Immutable security audit log records."
+    },
+    "/demo_items/{itemId}": {
+      "schema": { "$ref": "#/entities/DemoItem" },
+      "description": "Isolated demonstration objects for BOLA ownership testing."
+    },
+    "/ml_predictions/{predictionId}": {
+      "schema": { "$ref": "#/entities/MlPrediction" },
+      "description": "Isolation Forest anomaly predictions and feature vectors."
+    },
+    "/application_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ApplicationSettings" },
+      "description": "Administrative security threshold configuration."
+    }
+  }
+}

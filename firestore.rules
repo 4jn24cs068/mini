@@ -1,0 +1,420 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'rkkishor30@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidMethod(m) {
+      return m in ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+    }
+
+    function isValidRiskLevel(lvl) {
+      return lvl in ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'lastLoginAt', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'photoURL', 'lastLoginAt', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['admin', 'user'] &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        data.lastLoginAt is timestamp &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminGrant(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidApiRequest(data) {
+      return data.keys().hasAll([
+          'requestId', 'ownerId', 'endpoint', 'method', 'statusCode',
+          'responseTimeMs', 'requestSizeBytes', 'riskScore', 'riskLevel',
+          'decision', 'detectionMethod', 'reason', 'isDemo',
+          'groundTruthLabel', 'sourceIp', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestId', 'ownerId', 'endpoint', 'method', 'statusCode',
+          'responseTimeMs', 'requestSizeBytes', 'riskScore', 'riskLevel',
+          'decision', 'detectionMethod', 'reason', 'isDemo',
+          'groundTruthLabel', 'sourceIp', 'createdAt'
+        ]) &&
+        isValidShortId(data.requestId) &&
+        isValidId(data.ownerId) &&
+        data.endpoint is string && data.endpoint.size() >= 1 && data.endpoint.size() <= 256 &&
+        isValidMethod(data.method) &&
+        data.statusCode is number && data.statusCode >= 100 && data.statusCode <= 599 &&
+        data.responseTimeMs is number && data.responseTimeMs >= 0 && data.responseTimeMs <= 120000 &&
+        data.requestSizeBytes is number && data.requestSizeBytes >= 0 && data.requestSizeBytes <= 10485760 &&
+        data.riskScore is number && data.riskScore >= 0 && data.riskScore <= 100 &&
+        isValidRiskLevel(data.riskLevel) &&
+        data.decision in ['SUCCESS', 'BLOCKED', 'SUSPICIOUS', 'FAILED'] &&
+        data.detectionMethod in ['RULE_BASED', 'ML_ISOLATION_FOREST', 'HYBRID', 'NONE'] &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 500 &&
+        data.isDemo is bool &&
+        data.groundTruthLabel in ['NORMAL', 'THREAT', 'UNLABELLED'] &&
+        data.sourceIp is string && data.sourceIp.size() >= 1 && data.sourceIp.size() <= 64 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidThreatAlert(data) {
+      return data.keys().hasAll([
+          'alertId', 'requestId', 'ownerId', 'category', 'endpoint',
+          'method', 'riskScore', 'riskLevel', 'detectionMethod',
+          'status', 'reason', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'alertId', 'requestId', 'ownerId', 'category', 'endpoint',
+          'method', 'riskScore', 'riskLevel', 'detectionMethod',
+          'status', 'reason', 'isDemo', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidShortId(data.alertId) &&
+        isValidShortId(data.requestId) &&
+        isValidId(data.ownerId) &&
+        data.category in [
+          'UNAUTHORIZED_ACCESS', 'BOLA_VIOLATION', 'INJECTION_INDICATOR',
+          'BRUTE_FORCE', 'RATE_LIMIT_EXCEEDED', 'ML_ANOMALY'
+        ] &&
+        data.endpoint is string && data.endpoint.size() >= 1 && data.endpoint.size() <= 256 &&
+        isValidMethod(data.method) &&
+        data.riskScore is number && data.riskScore >= 0 && data.riskScore <= 100 &&
+        isValidRiskLevel(data.riskLevel) &&
+        data.detectionMethod in ['RULE_BASED', 'ML_ISOLATION_FOREST', 'HYBRID'] &&
+        data.status in ['OPEN', 'REVIEWED', 'RESOLVED'] &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 600 &&
+        data.isDemo is bool &&
+        (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSecurityLog(data) {
+      return data.keys().hasAll([
+          'logId', 'requestId', 'ownerId', 'endpoint', 'eventCategory',
+          'detectionReason', 'riskScore', 'actionTaken', 'isDemo', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'logId', 'requestId', 'ownerId', 'endpoint', 'eventCategory',
+          'detectionReason', 'riskScore', 'actionTaken', 'isDemo', 'createdAt'
+        ]) &&
+        isValidShortId(data.logId) &&
+        isValidShortId(data.requestId) &&
+        isValidId(data.ownerId) &&
+        data.endpoint is string && data.endpoint.size() >= 1 && data.endpoint.size() <= 256 &&
+        data.eventCategory in [
+          'AUTH', 'AUTHORIZATION', 'BOLA', 'INJECTION',
+          'BRUTE_FORCE', 'RATE_LIMIT', 'ML_ANOMALY', 'NORMAL'
+        ] &&
+        data.detectionReason is string && data.detectionReason.size() >= 1 && data.detectionReason.size() <= 600 &&
+        data.riskScore is number && data.riskScore >= 0 && data.riskScore <= 100 &&
+        data.actionTaken in ['ALLOWED', 'FLAGGED', 'BLOCKED', 'RATE_LIMITED'] &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidDemoItem(data) {
+      return data.keys().hasAll([
+          'itemId', 'ownerId', 'title', 'department',
+          'classification', 'accountBalance', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'itemId', 'ownerId', 'title', 'department',
+          'classification', 'accountBalance', 'createdAt'
+        ]) &&
+        isValidShortId(data.itemId) &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+        data.classification in ['INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'] &&
+        data.accountBalance is number &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMlPrediction(data) {
+      return data.keys().hasAll([
+          'predictionId', 'requestId', 'ownerId', 'endpoint', 'method',
+          'requestFrequency', 'endpointFrequency', 'responseStatus',
+          'failedCount', 'requestSize', 'timingIntervalMs',
+          'isAnomaly', 'anomalyScore', 'modelSource', 'modelVersion',
+          'isDemo', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'predictionId', 'requestId', 'ownerId', 'endpoint', 'method',
+          'requestFrequency', 'endpointFrequency', 'responseStatus',
+          'failedCount', 'requestSize', 'timingIntervalMs',
+          'isAnomaly', 'anomalyScore', 'modelSource', 'modelVersion',
+          'isDemo', 'createdAt'
+        ]) &&
+        isValidShortId(data.predictionId) &&
+        isValidShortId(data.requestId) &&
+        isValidId(data.ownerId) &&
+        data.endpoint is string && data.endpoint.size() >= 1 && data.endpoint.size() <= 256 &&
+        isValidMethod(data.method) &&
+        data.requestFrequency is number && data.requestFrequency >= 0 &&
+        data.endpointFrequency is number && data.endpointFrequency >= 0 &&
+        data.responseStatus is number && data.responseStatus >= 100 && data.responseStatus <= 599 &&
+        data.failedCount is number && data.failedCount >= 0 &&
+        data.requestSize is number && data.requestSize >= 0 &&
+        data.timingIntervalMs is number && data.timingIntervalMs >= 0 &&
+        data.isAnomaly is bool &&
+        data.anomalyScore is number && data.anomalyScore >= -1 && data.anomalyScore <= 1 &&
+        data.modelSource in ['PYTHON_ISOLATION_FOREST', 'OFFLINE_NO_ML_PREDICTION'] &&
+        data.modelVersion is string && data.modelVersion.size() >= 1 && data.modelVersion.size() <= 64 &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll([
+          'settingId', 'rateLimitMaxRequests', 'rateLimitWindowSeconds',
+          'bruteForceMaxAttempts', 'bruteForceLockoutSeconds',
+          'anomalyContamination', 'mlServiceUrl', 'strictBolaEnforcement',
+          'injectionBlockingEnabled', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'settingId', 'rateLimitMaxRequests', 'rateLimitWindowSeconds',
+          'bruteForceMaxAttempts', 'bruteForceLockoutSeconds',
+          'anomalyContamination', 'mlServiceUrl', 'strictBolaEnforcement',
+          'injectionBlockingEnabled', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.settingId == 'global' &&
+        data.rateLimitMaxRequests is number && data.rateLimitMaxRequests >= 1 && data.rateLimitMaxRequests <= 10000 &&
+        data.rateLimitWindowSeconds is number && data.rateLimitWindowSeconds >= 5 && data.rateLimitWindowSeconds <= 3600 &&
+        data.bruteForceMaxAttempts is number && data.bruteForceMaxAttempts >= 2 && data.bruteForceMaxAttempts <= 50 &&
+        data.bruteForceLockoutSeconds is number && data.bruteForceLockoutSeconds >= 10 && data.bruteForceLockoutSeconds <= 3600 &&
+        data.anomalyContamination is number && data.anomalyContamination >= 0.01 && data.anomalyContamination <= 0.5 &&
+        data.mlServiceUrl is string && data.mlServiceUrl.size() >= 1 && data.mlServiceUrl.size() <= 256 &&
+        data.strictBolaEnforcement is bool &&
+        data.injectionBlockingEnabled is bool &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().lastLoginAt == request.time &&
+        (
+          (isOwner(userId) && incoming().role == 'user') ||
+          isAdmin()
+        );
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().lastLoginAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'lastLoginAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isAdmin() &&
+        isValidId(userId) &&
+        isValidAdminGrant(incoming()) &&
+        incoming().uid == userId &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isBootstrappedAdmin();
+    }
+
+    match /api_requests/{requestId} {
+      allow get: if isValidShortId(requestId) && (isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidShortId(requestId) &&
+        isValidApiRequest(incoming()) &&
+        incoming().requestId == requestId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidShortId(requestId) &&
+        isValidApiRequest(incoming()) &&
+        incoming().requestId == existing().requestId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['groundTruthLabel', 'decision', 'reason']);
+      allow delete: if isValidShortId(requestId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().ownerId == request.auth.uid && existing().isDemo == true)
+      );
+    }
+
+    match /threat_alerts/{alertId} {
+      allow get: if isValidShortId(alertId) && (isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidShortId(alertId) &&
+        isValidThreatAlert(incoming()) &&
+        incoming().alertId == alertId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'OPEN' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidShortId(alertId) &&
+        isValidThreatAlert(incoming()) &&
+        incoming().alertId == existing().alertId &&
+        incoming().requestId == existing().requestId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'updatedAt'])) ||
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status != 'RESOLVED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidShortId(alertId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().ownerId == request.auth.uid && existing().isDemo == true)
+      );
+    }
+
+    match /security_logs/{logId} {
+      allow get: if isValidShortId(logId) && (isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidShortId(logId) &&
+        isValidSecurityLog(incoming()) &&
+        incoming().logId == logId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidShortId(logId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().ownerId == request.auth.uid && existing().isDemo == true)
+      );
+    }
+
+    match /demo_items/{itemId} {
+      allow get: if isValidShortId(itemId) && (isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidShortId(itemId) &&
+        isValidDemoItem(incoming()) &&
+        incoming().itemId == itemId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidShortId(itemId) &&
+        isValidDemoItem(incoming()) &&
+        incoming().itemId == existing().itemId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        (isAdmin() || existing().ownerId == request.auth.uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'department', 'classification', 'accountBalance']);
+      allow delete: if isValidShortId(itemId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().ownerId == request.auth.uid)
+      );
+    }
+
+    match /ml_predictions/{predictionId} {
+      allow get: if isValidShortId(predictionId) && (isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidShortId(predictionId) &&
+        isValidMlPrediction(incoming()) &&
+        incoming().predictionId == predictionId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidShortId(predictionId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().ownerId == request.auth.uid && existing().isDemo == true)
+      );
+    }
+
+    match /application_settings/{settingId} {
+      allow get: if isVerifiedUser() && settingId == 'global';
+      allow list: if false;
+      allow create: if isAdmin() &&
+        settingId == 'global' &&
+        isValidAppSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        settingId == 'global' &&
+        isValidAppSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'rateLimitMaxRequests', 'rateLimitWindowSeconds',
+          'bruteForceMaxAttempts', 'bruteForceLockoutSeconds',
+          'anomalyContamination', 'mlServiceUrl',
+          'strictBolaEnforcement', 'injectionBlockingEnabled',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}
