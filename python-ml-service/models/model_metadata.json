@@ -1,6 +1,6 @@
 {
-  "modelVersion": "iforest-v1-20261210111001",
-  "trainedAt": "2026-12-10T11:10:01.005243+00:00",
+  "modelVersion": "iforest-v1-20261213151907",
+  "trainedAt": "2026-12-13T15:19:07.672792+00:00",
   "datasetOrigin": "SYNTHETIC_DEMONSTRATION_DATA",
   "sampleCount": 660,
   "featureNames": [
